@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod classify;
 pub mod comments;
 pub mod dev;
 pub mod diff;

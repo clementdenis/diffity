@@ -465,6 +465,14 @@ const handlers: Record<string, (args: Args) => unknown> = {
   get_file_patch: (args) => (largeFixture ? largeFixture.then((fixture) => fixture.patches?.[String(args.path)] ?? '') : ''),
   diff_fingerprint: (args) => (largeFixture ? largeFixture.then((fixture) => fixture.diff.fingerprint) : diffFor(String(args.ref)).fingerprint),
   get_binary_versions: (args) => ({ old: null, new: { size: 98, base64: args.withData ? PNG_1PX : null } }),
+  // Fork: a rough stand-in for the classifier (src-tauri/src/classify).
+  get_file_classes: (args) =>
+    (largeFixture ? largeFixture.then((fixture) => fixture.diff) : Promise.resolve(diffFor(String(args.ref)))).then((diff) =>
+      diff.files.map(({ path }) => {
+        const cls = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\./.test(path) ? 'test' : /\.(md|mdx|txt)$/.test(path) ? 'docs' : /lock|\.lock$/.test(path) ? 'lockfile' : /\.json$|\.ya?ml$|\.toml$/.test(path) ? 'config' : 'source';
+        return { path, class: cls, reason: 'mock', rule: 'mock' };
+      }),
+    ),
   get_file_versions: (args) => FIXTURE_VERSIONS[String(args.path)] ?? { oldContents: null, newContents: null },
   list_commits: (args) => {
     const search = typeof args.search === 'string' ? args.search.toLowerCase() : '';

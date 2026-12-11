@@ -9,6 +9,7 @@ import { SidebarFrame, SidebarSummary } from './sidebar-frame';
 import { SidebarSearch, type SearchTarget } from '../../features/code-search/sidebar-search';
 import { MenuItem, MenuLabel, MenuSeparator } from '../ui/popover';
 import { CollapseAllIcon, ExpandAllIcon, ListIcon, TreeIcon } from '../ui/icon';
+import { ClassMenuItems } from '../../features/classify/class-ui';
 
 interface SidebarProps {
   files: DiffFile[];
@@ -102,6 +103,7 @@ export function Sidebar(props: SidebarProps) {
               disabled={flat}
               onSelect={() => { fileTreeRef.current?.collapseAll(); close(); }}
             />
+            <ClassMenuItems close={close} />
           </>
         )}
       >

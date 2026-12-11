@@ -154,19 +154,9 @@ struct DiffArgs {
 }
 
 /// Lockfiles and build output: listed, but their patch is left out of the manifest's reading list.
+/// Fork: decided by the classifier's path rules (src/classify).
 pub fn is_generated(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    const LOCKFILES: &[&str] = &[
-        "pnpm-lock.yaml", "yarn.lock", "package-lock.json", "Cargo.lock", "go.sum", "composer.lock", "Gemfile.lock",
-        "poetry.lock", "bun.lockb", "flake.lock",
-    ];
-    LOCKFILES.contains(&name)
-        || name.ends_with(".lock")
-        || name.contains(".generated.")
-        || name.ends_with(".min.js")
-        || name.ends_with(".map")
-        || name.ends_with(".snap")
-        || path.split('/').any(|dir| dir == "dist" || dir == "__snapshots__")
+    crate::classify::skim_class_by_path(path).is_some()
 }
 
 /// The text after the second `@@` of each hunk header in a file's section, up to three distinct ones.
@@ -207,8 +197,8 @@ fn manifest(diff: &DiffResult, paths: &[String]) -> String {
             .and_then(|v| v.as_str().map(String::from))
             .unwrap_or_default();
         let renamed = f.old_path.as_deref().map(|p| format!(" (from {p})")).unwrap_or_default();
-        let tag = if is_generated(&f.path) {
-            "  [generated]".to_string()
+        let tag = if let Some(class) = crate::classify::skim_class_by_path(&f.path) {
+            format!("  [{}]", class.name())
         } else if f.binary {
             "  [binary]".to_string()
         } else {
@@ -963,7 +953,7 @@ pub async fn call(
                 .await?;
             Ok(json!({ "thread": visible_json(thread) }))
         }
-        other => Err(AppError::not_found(format!("unknown tool `{other}`"))),
+        other => crate::fork::mcp::call(b, other, raw).await,
     }
 }
 
@@ -1192,7 +1182,7 @@ mod tests {
         diff.patch = PATCH.into();
         let text = manifest(&diff, &[]);
         assert!(text.contains("src/\n  a.ts  modified  +1/-0  @@ export function load()"), "{text}");
-        assert!(text.contains("pnpm-lock.yaml  modified  +1/-0  [generated]"), "{text}");
+        assert!(text.contains("pnpm-lock.yaml  modified  +1/-0  [lockfile]"), "{text}");
     }
 
     #[test]

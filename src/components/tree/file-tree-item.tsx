@@ -10,6 +10,8 @@ import { errorMessage, openInEditor } from '../../lib/api';
 import { useEditorName } from '../../hooks/use-editor-name';
 import { AgentReadingDot } from '../../features/claude/run-details';
 import { chord } from '../../lib/shortcuts';
+import { ClassBadge } from '../../features/classify/class-ui';
+import { isGroupPath } from '../../features/classify/classes';
 
 interface FileTreeItemProps {
   node: TreeNode;
@@ -201,7 +203,7 @@ export function FileTreeRow(props: FileTreeRowProps) {
           className={cn(rowClass, menu ? 'bg-hover' : 'hover:bg-hover')}
           style={{ paddingLeft }}
           onClick={() => onToggleDir(node.path)}
-          onContextMenu={openMenu}
+          onContextMenu={isGroupPath(node.path) ? undefined : openMenu}
           title={diffIgnored ? `${node.path} (ignored in diffs by .diffityignore)` : node.path}
         >
           <IndentGuides depth={depth} />
@@ -241,6 +243,7 @@ export function FileTreeRow(props: FileTreeRowProps) {
           {node.name}
         </span>
         {diffIgnored && diffIgnoredHint && <span className="shrink-0 text-[11px] text-text-muted">ignored in diffs</span>}
+        <ClassBadge path={node.path} />
         <AgentReadingDot path={node.path} />
         <CommentCount count={threadCount} />
         {changedSinceViewed && <ChangedSinceViewedDot />}

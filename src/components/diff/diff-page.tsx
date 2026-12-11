@@ -28,7 +28,7 @@ import { collapseAdded, collapsedFromToggles, expandAdded, togglesFromCollapsed 
 import { buildFirstOpenThreadByFile, buildThreadCountsByFile } from '../../lib/comment-navigation';
 import { focusFileElement, focusThreadElement } from '../../lib/dom-utils';
 import { setFocusThread, useUi } from '../../lib/ui-store';
-import { orderLikeSidebar } from '../../lib/file-tree';
+import { useArrangedFiles, useCollapsedByDefault, useFileClasses } from '../../features/classify/use-file-classes';
 import { contentsLabel, copyFileContents, copyFileDiff, copyRelativePath, handleCopyShortcut } from '../../lib/file-copy';
 import { usePageActions, useViewFiles, type PaletteAction } from '../../features/palette/palette-store';
 import { statusLetter } from '../tree/file-tree-item';
@@ -110,7 +110,10 @@ export function DiffPage(props: DiffPageProps) {
     enterLargeDiffScope(`${getRepoPath()}\u0000${refParam}`);
   }, [refParam]);
   const flat = useUi((state) => state.sidebarFlat);
-  const diff = useMemo(() => (rawDiff ? { ...rawDiff, files: orderLikeSidebar(rawDiff.files, flat) } : rawDiff), [rawDiff, flat]);
+  // Fork: classes filter and order the files, and skim ones start collapsed (features/classify).
+  const fileClasses = useFileClasses(refParam, rawDiff?.fingerprint);
+  const arrangedFiles = useArrangedFiles(rawDiff?.files, fileClasses, flat);
+  const diff = useMemo(() => (rawDiff && arrangedFiles ? { ...rawDiff, files: arrangedFiles } : rawDiff), [rawDiff, arrangedFiles]);
   const [activeFile, setActiveFile] = useViewState<string | null>(`diff:${refParam}:activeFile`, null);
   const manuallyToggledRef = useRef<Set<string>>(new Set(readViewMemory<string[]>(refParam, 'toggled', [])));
   const [pendingSelection, setPendingSelection] = useState<LineSelection | null>(() => readViewMemory<LineSelection | null>(refParam, 'composer', null));
@@ -135,7 +138,8 @@ export function DiffPage(props: DiffPageProps) {
   const commentCountsByFile = useMemo(() => buildThreadCountsByFile(threads), [threads]);
   const filesWithComments = useMemo(() => new Set(commentCountsByFile.keys()), [commentCountsByFile]);
   const { reviewedFiles, changedFiles, hashes, setReviewed, loading: viewedLoading } = useViewedFiles(sessionId, diff, refParam);
-  const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(() => collapsedFromToggles(diff?.files ?? [], filesWithComments, reviewedFiles, manuallyToggledRef.current));
+  const collapsedBase = useCollapsedByDefault(reviewedFiles, fileClasses);
+  const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(() => collapsedFromToggles(diff?.files ?? [], filesWithComments, collapsedBase, manuallyToggledRef.current));
   // Viewed marks load after the diff; the collapse state is rebuilt once they arrive so viewed files start collapsed.
   const initializedRef = useRef({ diff, viewedLoaded: !viewedLoading });
   const reviewedSeenRef = useRef(reviewedFiles);
@@ -289,7 +293,7 @@ export function DiffPage(props: DiffPageProps) {
     }
     initializedRef.current = { diff, viewedLoaded };
     reviewedSeenRef.current = reviewedFiles;
-    setCollapsedFiles(collapsedFromToggles(diff.files, filesWithComments, reviewedFiles, manuallyToggledRef.current));
+    setCollapsedFiles(collapsedFromToggles(diff.files, filesWithComments, collapsedBase, manuallyToggledRef.current));
   }, [diff, viewedLoading]);
 
   useLayoutEffect(() => {
@@ -314,7 +318,7 @@ export function DiffPage(props: DiffPageProps) {
     if (!diff || viewedLoading) {
       return;
     }
-    const toggled = togglesFromCollapsed(diff.files, commentedSeenRef.current, reviewedFiles, collapsedFiles);
+    const toggled = togglesFromCollapsed(diff.files, commentedSeenRef.current, collapsedBase, collapsedFiles);
     manuallyToggledRef.current = toggled;
     writeViewMemory(refParam, 'toggled', toggled.size > 0 ? [...toggled] : null);
   }, [collapsedFiles]);

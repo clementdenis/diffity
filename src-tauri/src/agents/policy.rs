@@ -7,7 +7,7 @@ use crate::agents::types::{AgentAction, AgentMode};
 /// registers in the user's own agent config, and agents load that too, so two servers would share one name.
 pub const MCP_SERVER: &str = "diffity_app";
 
-pub const READ_TOOLS: &[&str] = &["get_diff", "list_threads"];
+pub const READ_TOOLS: &[&str] = &["get_diff", "list_threads", "get_file_classes"];
 pub const WRITE_TOOLS: &[&str] = &[
     "add_comment",
     "add_general_comment",
@@ -427,7 +427,7 @@ mod tests {
     fn ask_mode_exposes_only_read_tools() {
         assert_eq!(
             allowed_tools(AgentMode::Ask),
-            vec!["get_diff", "list_threads"]
+            vec!["get_diff", "list_threads", "get_file_classes"]
         );
         assert!(!tool_allowed(AgentMode::Ask, "add_comment"));
         assert!(tool_allowed(AgentMode::Review, "add_comment"));

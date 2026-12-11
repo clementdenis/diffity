@@ -14,6 +14,8 @@ import { ChangedSinceViewedDot, CommentCount, FileTreeRow, StatusLetter, TreeIte
 import { getFilePath } from '../../lib/diff-utils';
 import { AgentReadingDot } from '../../features/claude/run-details';
 import { cn } from '../../lib/cn';
+import { useGroupedTree } from '../../features/classify/use-file-classes';
+import { ClassBadge } from '../../features/classify/class-ui';
 import { readViewState, useRestoredScroll, useViewState } from '../../lib/view-state';
 
 interface FileTreeProps {
@@ -62,9 +64,10 @@ export const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(function FileT
     onExpandedStateChange,
   } = props;
 
+  const groupedTree = useGroupedTree(files);
   const tree = useMemo(() => {
-    return sortTree(collapseSingleChildDirs(buildFileTree(files)));
-  }, [files]);
+    return groupedTree ?? sortTree(collapseSingleChildDirs(buildFileTree(files)));
+  }, [files, groupedTree]);
 
   const allDirPaths = useMemo(() => collectAllDirPaths(tree), [tree]);
   const [collapsedDirs, setCollapsedDirs] = useViewState<Set<string>>(`${stateKey}:collapsedDirs`, () => new Set());
@@ -204,6 +207,7 @@ export const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(function FileT
           <span className={cn('shrink-0 max-w-full truncate text-text', isActive && 'font-medium', isReviewed && 'line-through decoration-text-muted/60')}>{name}</span>
           {dir && <span className="min-w-0 truncate text-xs text-text-muted" dir="rtl"><bdi>{dir}</bdi></span>}
         </span>
+        <ClassBadge path={entry.path} />
         <AgentReadingDot path={entry.path} />
         <CommentCount count={commentCountsByFile.get(entry.path) ?? 0} />
         {changedSinceViewed?.has(entry.path) && <ChangedSinceViewedDot />}

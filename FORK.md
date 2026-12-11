@@ -1,0 +1,140 @@
+# This fork
+
+A long-lived fork of [nilbuild/diffity](https://github.com/nilbuild/diffity) that adds classified review,
+Claude-driven views and revision-aware review. The design and milestones are in [FORK_PLAN.md](FORK_PLAN.md).
+This file says how to build the fork, how to keep it mergeable with upstream, and which upstream files it edits.
+
+## Build and run
+
+The fork ships as upstream's **Diffity Dev** channel. That channel already has its own identity, so the fork runs
+next to an upstream Diffity install without sharing anything:
+
+- bundle id `com.diffity.app.dev` and its own data directory;
+- deep-link scheme `diffity-dev://`;
+- CLI and MCP server installed as `diffity-dev`;
+- task worktrees in `~/.diffity-dev`;
+- no self-update. The updater is off for this channel, so a fork build never replaces itself with upstream's release.
+
+```bash
+DIFFITY_CHANNEL=dev pnpm tauri dev --config src-tauri/tauri.dev.conf.json
+```
+
+```bash
+DIFFITY_CHANNEL=dev pnpm tauri build --config src-tauri/tauri.dev.conf.json
+```
+
+Do **not** use `make patch`, `make release` or `.github/workflows/release.yml`. They tag and publish upstream's
+release channel.
+
+CI (`.github/workflows/ci.yml`) runs on pushes and PRs to `main`. GitHub disables Actions on new forks, so turn them
+on once under the fork's Actions tab.
+
+## Syncing with upstream
+
+`origin` is this fork and `upstream` is `nilbuild/diffity`. Merge upstream, never rebase onto it: rebasing a published
+fork rewrites its history at every sync and replays conflicts one commit at a time.
+
+One-time setup:
+
+```bash
+git config rerere.enabled true
+```
+
+About weekly, and at each upstream tag:
+
+```bash
+git fetch upstream && git switch main && git merge upstream/main
+```
+
+Then run the checks below before pushing. A conflict in a file that is **not** in the seam ledger means fork code has
+leaked into upstream code: move it behind a seam rather than resolving it in place.
+
+## Where fork code lives
+
+- Rust: `src-tauri/src/classify/` (file classes), `src-tauri/src/fork/` (schema counter, MCP dispatch), and later
+  `revisions/` and `annotations/`. Tauri commands in `src-tauri/src/commands/classify.rs`. Sidecar tool schemas in
+  `src-tauri/src/bin/diffity-mcp/fork_tools.rs`.
+- Front end: `src/features/classify/`, and later `src/features/{revisions,annotations}/`.
+- Tests: `src-tauri/tests/classify.rs`, `tests/file-classes.test.ts`, plus unit tests next to the code.
+
+### Database
+
+Upstream versions its schema with SQLite's `user_version`. The fork must not touch it: if the fork took version 15 and
+upstream later shipped its own 15, upstream's migration would be skipped on the fork's databases.
+
+- Fork tables are named `fork_*`.
+- Their migrations go in `MIGRATIONS` in `src-tauri/src/fork/store.rs`. Append only, never edit a shipped one.
+- The fork's version lives in the `fork_schema` table. `fork::store::migrate` runs right after upstream's migrations,
+  from `Store::init`.
+
+## Seam ledger
+
+Every upstream file the fork edits, and why. Keep each edit to a few lines that call into fork modules.
+
+| File | Edit |
+|---|---|
+| `src-tauri/src/lib.rs` | `pub mod classify;`, `pub mod fork;`, and the fork commands at the end of `generate_handler!`. |
+| `src-tauri/src/commands/mod.rs` | `pub mod classify;` |
+| `src-tauri/src/core/store.rs` | `Store::init` calls `fork::store::migrate`. The `migrates_in_memory` test skips `fork_*` tables. |
+| `src-tauri/src/agents/tools.rs` | `is_generated` and the manifest's `[class]` tag ask the classifier. Unknown tools fall through to `fork::mcp::call`. The manifest test expects `[lockfile]`. |
+| `src-tauri/src/agents/policy.rs` | `get_file_classes` is a read tool, so Ask mode may use it. |
+| `src-tauri/src/bin/diffity-mcp/main.rs` | `mod fork_tools;` |
+| `src-tauri/src/bin/diffity-mcp/tools.rs` | `tool()` is `pub(crate)`. `all()` appends `fork_tools::all()`. The contract test lists the fork tools. |
+| `src-tauri/tests/bridge_round_trip.rs` | Expects the fork tools in both tool lists, and calls `get_file_classes` through the bridge. |
+| `src/components/diff/diff-page.tsx` | File order and filtering come from `useArrangedFiles`. Default collapse adds skim files (`useCollapsedByDefault`). |
+| `src/components/tree/file-tree.tsx` | The tree is grouped by review group in review order (`useGroupedTree`). The class badge on list rows. |
+| `src/components/tree/file-tree-item.tsx` | The class badge on tree rows. No path menu on group folders. |
+| `src/components/layout/sidebar.tsx` | `ClassMenuItems` in the sidebar's "…" menu. |
+| `src/features/claude/tool-label.ts` | Activity label for `get_file_classes`. |
+| `src/lib/mock-api.ts` | A browser-dev stand-in for `get_file_classes`. |
+
+## File classes
+
+Every changed file gets one class: source, test, migration, ci, build, config, manifest, docs, lockfile, generated,
+vendored or binary. A file can also be flagged mechanical: whitespace only, reformat, pure rename, or mode change.
+The first matching step decides, and the badge tooltip names it:
+
+1. the override files `.git/info/diffityclasses` (local, checked first), then `.diffity/classes` (committed);
+2. `.gitattributes`: `linguist-generated`, `linguist-vendored`, `linguist-documentation`, read from the viewed commit;
+3. path rules (`src-tauri/src/classify/rules.rs`);
+4. content: generated markers, source maps, minified lines, binary data;
+5. otherwise source.
+
+Override files use gitignore patterns under a `[class]` header. Within a file, the last matching section wins:
+
+```
+[generated]
+src/gen/**
+[source]
+src/gen/handwritten.ts
+```
+
+`.diffityignore` still hides files from the diff as before. Classes only label, order and collapse what is shown.
+
+## Licensing
+
+The fork stays MIT, like upstream. No GPL code is allowed in the tree. In particular, nothing is copied from or derived
+from the GPL crates of romnn/code-review (`review-cli`, `review-tui`, `review-ui`, `review-gui`).
+
+Third-party material keeps its notices:
+
+- `src-tauri/src/classify/roles.json` is git-pkgs/roles' rule corpus, copied verbatim.
+- `src-tauri/src/classify/rules.rs` and `pairing.rs` port rules and logic from git-pkgs/manifests and git-pkgs/review.
+- `src-tauri/src/classify/NOTICE` carries their notices: MIT, Copyright (c) 2025-2026 Andrew Nesbitt; Linguist,
+  MIT, Copyright (c) 2017 GitHub, Inc.; github/gitignore, CC0. It also records the commit each port was taken from.
+
+Any later port adds its own `NOTICE` next to the code.
+
+## Checks before pushing
+
+```bash
+pnpm typecheck && pnpm test
+```
+
+```bash
+cd src-tauri && cargo test --all-features && cargo clippy --all-features --all-targets -- -D warnings
+```
+
+```bash
+cd src-tauri && cargo clippy --no-default-features --features mcp,cli --bin diffity-mcp --bin diffity-cli -- -D warnings
+```

@@ -26,26 +26,31 @@ DIFFITY_CHANNEL=dev pnpm tauri build --config src-tauri/tauri.dev.conf.json
 Do **not** use `make patch`, `make release` or `.github/workflows/release.yml`. They tag and publish upstream's
 release channel.
 
-CI (`.github/workflows/ci.yml`) runs on pushes and PRs to `main`. GitHub disables Actions on new forks, so turn them
-on once under the fork's Actions tab.
+CI (`.github/workflows/ci.yml`) runs on pushes and PRs to `main`, so fork work gets CI from a PR from `fork` into the
+fork's own `main`, which is never merged. GitHub disables Actions on new forks, so turn them on once under the fork's
+Actions tab.
 
-## Syncing with upstream
+## Branches and syncing with upstream
 
 Version control is [jj](https://jj-vcs.github.io/jj/), colocated with git (`jj git init --colocate`), so plain git
-and Diffity itself still see a normal repo. `origin` is this fork and `upstream` is `nilbuild/diffity`. Merge upstream,
-never rebase onto it: rebasing a published fork rewrites its history at every sync and replays conflicts one commit at
-a time.
+and Diffity itself still see a normal repo. `origin` is this fork and `upstream` is `nilbuild/diffity`.
+
+- `main` is an exact copy of upstream's `main`. Never commit to it.
+- `fork` holds all fork work. Reviewing `fork` against `main` shows exactly what the fork changes.
+
+Merge upstream into `fork`, never rebase onto it: rebasing a published fork rewrites its history at every sync and
+replays conflicts one commit at a time.
 
 About weekly, and at each upstream tag:
 
 ```bash
-jj git fetch --all-remotes && jj new main main@upstream -m "Merge upstream/main"
+jj git fetch --all-remotes && jj bookmark set main -r main@upstream && jj new fork main -m "Merge upstream/main"
 ```
 
-Fix any conflicts (`jj resolve`), then move `main` to the merge and push it:
+Fix any conflicts (`jj resolve`), then move `fork` to the merge and push both:
 
 ```bash
-jj bookmark set main -r @ && jj git push --bookmark main
+jj bookmark set fork -r @ && jj git push --bookmark fork --bookmark main
 ```
 
 jj keeps conflicts in commits and remembers resolutions, so git's `rerere` isn't needed.

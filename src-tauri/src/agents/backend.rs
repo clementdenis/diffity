@@ -52,4 +52,8 @@ pub trait ReviewBackend: Send + Sync + 'static {
     ) -> BoxFut<'_, Thread>;
     /// A reviewer's thread the agent handled: stays open for the reviewer to check and resolve.
     fn mark_addressed(&self, thread_id: &str, summary: Option<&str>, author_name: &str) -> BoxFut<'_, Thread>;
+    /// Fork: the store the fork's tools keep their own tables in; `None` where there is none (test fakes).
+    fn fork_store(&self) -> Option<std::sync::Arc<crate::core::store::Store>> {
+        None
+    }
 }

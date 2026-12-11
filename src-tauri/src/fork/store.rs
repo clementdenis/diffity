@@ -8,7 +8,29 @@ use crate::core::error::Result;
 
 /// Fork migrations in order; `MIGRATIONS[n]` takes the fork schema from version `n` to `n + 1`.
 /// Append only: never edit or reorder a shipped entry.
-const MIGRATIONS: &[&str] = &[];
+const MIGRATIONS: &[&str] = &[
+    // 1: markers and the view an agent asks for (src-tauri/src/annotations).
+    "CREATE TABLE fork_annotations (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        set_name TEXT NOT NULL,
+        ordinal INTEGER NOT NULL,
+        file_path TEXT NOT NULL,
+        side TEXT NOT NULL,
+        start_line INTEGER NOT NULL,
+        end_line INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        body TEXT NOT NULL,
+        agent_name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+     );
+     CREATE INDEX fork_annotations_session ON fork_annotations (session_id, set_name, ordinal);
+     CREATE TABLE fork_view_state (
+        session_id TEXT PRIMARY KEY,
+        scope_json TEXT,
+        focus_json TEXT
+     );",
+];
 
 /// Runs after upstream's `Store::migrate`, on the same connection.
 pub fn migrate(conn: &Connection) -> Result<()> {

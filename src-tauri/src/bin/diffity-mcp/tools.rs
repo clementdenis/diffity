@@ -257,7 +257,12 @@ mod tests {
                 "resolve",
                 "dismiss",
                 "set_guide",
-                "get_file_classes"
+                "get_file_classes",
+                "open_view",
+                "focus",
+                "annotate",
+                "clear_annotations",
+                "list_annotations"
             ]
         );
     }

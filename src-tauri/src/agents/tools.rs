@@ -68,7 +68,7 @@ Do not retry the edit and do not call `resolve`. Use `reply` on the thread to ex
 (and anything you did change) and leave it open for the user to decide.";
 
 pub fn is_mutating(tool: &str) -> bool {
-    crate::agents::policy::WRITE_TOOLS.contains(&tool)
+    crate::agents::policy::WRITE_TOOLS.contains(&tool) || crate::fork::mcp::changes_view(tool)
 }
 
 #[derive(Deserialize, Default)]
@@ -953,7 +953,7 @@ pub async fn call(
                 .await?;
             Ok(json!({ "thread": visible_json(thread) }))
         }
-        other => crate::fork::mcp::call(b, other, raw).await,
+        other => crate::fork::mcp::call(backend, b, other, raw).await,
     }
 }
 

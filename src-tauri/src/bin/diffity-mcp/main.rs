@@ -249,7 +249,7 @@ struct Server {
     scheme: String,
 }
 
-fn render(value: Value) -> String {
+pub(crate) fn render(value: Value) -> String {
     match value {
         Value::String(s) => s,
         other => serde_json::to_string_pretty(&other).unwrap_or_else(|_| other.to_string()),
@@ -266,6 +266,11 @@ impl Server {
         let request = json!({ "terminal": { "client": client, "repo": repo }, "tool": name, "args": args });
         let answer = self.bridge.call(request).await?;
         let review = answer.get("review").and_then(Value::as_str).unwrap_or_default().to_string();
+        if fork_tools::opens_view(name) {
+            let result = &answer["result"];
+            self.open_in_app(&repo, result["ref"].as_str()).await?;
+            return Ok(format!("{review}\n\n{}", result["message"].as_str().unwrap_or_default()));
+        }
         let result = render(answer.get("result").cloned().unwrap_or(Value::Null));
         Ok(format!("{review}\n\n{result}"))
     }
@@ -369,7 +374,7 @@ impl ServerHandler for Server {
             self.bridge
                 .call(json!({ "token": self.bridge.token, "tool": request.name, "args": args }))
                 .await
-                .map(render)
+                .map(fork_tools::render)
         };
         let result = match outcome {
             Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),

@@ -29,6 +29,8 @@ import { buildFirstOpenThreadByFile, buildThreadCountsByFile } from '../../lib/c
 import { focusFileElement, focusThreadElement } from '../../lib/dom-utils';
 import { setFocusThread, useUi } from '../../lib/ui-store';
 import { useArrangedFiles, useCollapsedByDefault, useFileClasses } from '../../features/classify/use-file-classes';
+import { ClaudeViewLayer } from '../../features/annotations/claude-view-layer';
+import { useScopedFiles } from '../../features/annotations/use-annotations';
 import { contentsLabel, copyFileContents, copyFileDiff, copyRelativePath, handleCopyShortcut } from '../../lib/file-copy';
 import { usePageActions, useViewFiles, type PaletteAction } from '../../features/palette/palette-store';
 import { statusLetter } from '../tree/file-tree-item';
@@ -110,9 +112,10 @@ export function DiffPage(props: DiffPageProps) {
     enterLargeDiffScope(`${getRepoPath()}\u0000${refParam}`);
   }, [refParam]);
   const flat = useUi((state) => state.sidebarFlat);
-  // Fork: classes filter and order the files, and skim ones start collapsed (features/classify).
+  // Fork: classes filter and order the files, and skim ones start collapsed (features/classify); an agent's scope
+  // narrows them (features/annotations).
   const fileClasses = useFileClasses(refParam, rawDiff?.fingerprint);
-  const arrangedFiles = useArrangedFiles(rawDiff?.files, fileClasses, flat);
+  const arrangedFiles = useScopedFiles(useArrangedFiles(rawDiff?.files, fileClasses, flat), sessionId, fileClasses);
   const diff = useMemo(() => (rawDiff && arrangedFiles ? { ...rawDiff, files: arrangedFiles } : rawDiff), [rawDiff, arrangedFiles]);
   const [activeFile, setActiveFile] = useViewState<string | null>(`diff:${refParam}:activeFile`, null);
   const manuallyToggledRef = useRef<Set<string>>(new Set(readViewMemory<string[]>(refParam, 'toggled', [])));
@@ -900,6 +903,7 @@ export function DiffPage(props: DiffPageProps) {
               />
             )}
             {!guideMode && (
+            <ClaudeViewLayer sessionId={reviewsEnabled ? sessionId : null}>
             <DiffView
               diff={diff}
               viewMode={renderedViewMode}
@@ -931,6 +935,7 @@ export function DiffPage(props: DiffPageProps) {
               memoryKey={`diff:${refParam}:${hideWhitespace}:${contextLines}`}
               footer={<TaskRoundFooter diffRef={refParam} />}
             />
+            </ClaudeViewLayer>
             )}
           </div>
         )}

@@ -60,11 +60,12 @@ leaked into upstream code: move it behind a seam rather than resolving it in pla
 
 ## Where fork code lives
 
-- Rust: `src-tauri/src/classify/` (file classes), `src-tauri/src/fork/` (schema counter, MCP dispatch), and later
-  `revisions/` and `annotations/`. Tauri commands in `src-tauri/src/commands/classify.rs`. Sidecar tool schemas in
-  `src-tauri/src/bin/diffity-mcp/fork_tools.rs`.
-- Front end: `src/features/classify/`, and later `src/features/{revisions,annotations}/`.
-- Tests: `src-tauri/tests/classify.rs`, `tests/file-classes.test.ts`, plus unit tests next to the code.
+- Rust: `src-tauri/src/classify/` (file classes), `src-tauri/src/annotations/` (markers and the view agents ask
+  for), `src-tauri/src/fork/` (schema counter, MCP dispatch), and later `revisions/`. Tauri commands in
+  `src-tauri/src/commands/{classify,annotations}.rs`. Sidecar tool schemas in `src-tauri/src/bin/diffity-mcp/fork_tools.rs`.
+- Front end: `src/features/classify/`, `src/features/annotations/`, and later `src/features/revisions/`.
+- Tests: `src-tauri/tests/classify.rs`, `tests/file-classes.test.ts`, `tests/annotations.test.ts`, the fork part of
+  `src-tauri/tests/bridge_round_trip.rs`, plus unit tests next to the code.
 
 ### Database
 
@@ -82,20 +83,22 @@ Every upstream file the fork edits, and why. Keep each edit to a few lines that 
 
 | File | Edit |
 |---|---|
-| `src-tauri/src/lib.rs` | `pub mod classify;`, `pub mod fork;`, and the fork commands at the end of `generate_handler!`. |
-| `src-tauri/src/commands/mod.rs` | `pub mod classify;` |
+| `src-tauri/src/lib.rs` | `pub mod annotations;`, `pub mod classify;`, `pub mod fork;`, and the fork commands at the end of `generate_handler!`. |
+| `src-tauri/src/commands/mod.rs` | `pub mod annotations;`, `pub mod classify;` |
 | `src-tauri/src/core/store.rs` | `Store::init` calls `fork::store::migrate`. The `migrates_in_memory` test skips `fork_*` tables. |
-| `src-tauri/src/agents/tools.rs` | `is_generated` and the manifest's `[class]` tag ask the classifier. Unknown tools fall through to `fork::mcp::call`. The manifest test expects `[lockfile]`. |
-| `src-tauri/src/agents/policy.rs` | `get_file_classes` is a read tool, so Ask mode may use it. |
-| `src-tauri/src/bin/diffity-mcp/main.rs` | `mod fork_tools;` |
+| `src-tauri/src/agents/tools.rs` | `is_generated` and the manifest's `[class]` tag ask the classifier. Unknown tools fall through to `fork::mcp::call`, which also gets the backend. `is_mutating` also counts `fork::mcp::changes_view`, so the view tools refresh the view. The manifest test expects `[lockfile]`. |
+| `src-tauri/src/agents/policy.rs` | `get_file_classes` and the view tools (`open_view`, `focus`, `annotate`, `clear_annotations`, `list_annotations`) are read tools, so Ask mode may use them. The Ask-mode test lists them. |
+| `src-tauri/src/agents/backend.rs` | `ReviewBackend::fork_store`, with a default body returning `None`. |
+| `src-tauri/src/agents/core_backend.rs` | `fork_store` returns the store. |
+| `src-tauri/src/bin/diffity-mcp/main.rs` | `mod fork_tools;`. `render` is `pub(crate)` and in-app answers go through `fork_tools::render`. A terminal `open_view` or `focus` opens the app on the view the answer names. |
 | `src-tauri/src/bin/diffity-mcp/tools.rs` | `tool()` is `pub(crate)`. `all()` appends `fork_tools::all()`. The contract test lists the fork tools. |
-| `src-tauri/tests/bridge_round_trip.rs` | Expects the fork tools in both tool lists, and calls `get_file_classes` through the bridge. |
-| `src/components/diff/diff-page.tsx` | File order and filtering come from `useArrangedFiles`. Default collapse adds skim files (`useCollapsedByDefault`). |
+| `src-tauri/tests/bridge_round_trip.rs` | Expects the fork tools in both tool lists, calls `get_file_classes` through the bridge, and drives the view tools from an Ask run. |
+| `src/components/diff/diff-page.tsx` | File order and filtering come from `useArrangedFiles`, narrowed by `useScopedFiles`. Default collapse adds skim files (`useCollapsedByDefault`). `DiffView` sits inside `ClaudeViewLayer`. |
 | `src/components/tree/file-tree.tsx` | The tree is grouped by review group in review order (`useGroupedTree`). The class badge on list rows. |
 | `src/components/tree/file-tree-item.tsx` | The class badge on tree rows. No path menu on group folders. |
 | `src/components/layout/sidebar.tsx` | `ClassMenuItems` in the sidebar's "…" menu. |
-| `src/features/claude/tool-label.ts` | Activity label for `get_file_classes`. |
-| `src/lib/mock-api.ts` | A browser-dev stand-in for `get_file_classes`. |
+| `src/features/claude/tool-label.ts` | Activity labels for the fork tools. |
+| `src/lib/mock-api.ts` | Browser-dev stand-ins for the fork commands, and `__diffityMock.agentView(…)` to set markers, scope and focus by hand. |
 
 ## File classes
 
@@ -119,6 +122,22 @@ src/gen/handwritten.ts
 ```
 
 `.diffityignore` still hides files from the diff as before. Classes only label, order and collapse what is shown.
+
+## Claude-driven view
+
+Agents (in-app runs and terminal agents alike) get five tools. None of them changes code or the review, so Ask runs
+have them too:
+
+- `open_view`: show only some files, line ranges (the hunks they overlap) and/or classes, with an optional `focus`.
+  A banner names the scope until the reviewer clicks "Show all files". No arguments shows the whole diff again.
+- `focus`: scroll to a line or block and outline it. The view jumps once per request, and only within 30 seconds of it.
+- `annotate`, `clear_annotations`, `list_annotations`: markers in named sets, shown inline under their last line and
+  stepped through with `n` and `p` (or the bar's arrows). Markers never leave the app.
+
+Scope, focus and markers are stored per review session (`fork_view_state`, `fork_annotations`). Each tool call ends
+with upstream's `threads-changed` event for the session, and the view reloads them. A terminal agent's `open_view` or
+`focus` also opens Diffity on that repository and view through the usual `open` link, so links needed no new
+parameters.
 
 ## Licensing
 

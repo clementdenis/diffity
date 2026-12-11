@@ -6,7 +6,9 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::agents::backend::ReviewBackend;
 use crate::agents::tools::Binding;
+use crate::annotations;
 use crate::classify::{self, Class, FileClass};
 use crate::core::{AppError, Result};
 
@@ -16,8 +18,14 @@ struct ClassesArgs {
     files: Vec<String>,
 }
 
-pub async fn call(b: &Binding, tool: &str, raw: Value) -> Result<Value> {
+/// Fork tools whose call changes what the open view shows, so the app tells the view to refresh.
+pub fn changes_view(tool: &str) -> bool {
+    annotations::tools::changes_view(tool)
+}
+
+pub async fn call(backend: &dyn ReviewBackend, b: &Binding, tool: &str, raw: Value) -> Result<Value> {
     match tool {
+        t if annotations::tools::TOOLS.contains(&t) => annotations::tools::call(backend, b, t, raw).await,
         "get_file_classes" => {
             let a: ClassesArgs = if raw.is_null() {
                 ClassesArgs::default()

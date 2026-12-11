@@ -31,20 +31,24 @@ on once under the fork's Actions tab.
 
 ## Syncing with upstream
 
-`origin` is this fork and `upstream` is `nilbuild/diffity`. Merge upstream, never rebase onto it: rebasing a published
-fork rewrites its history at every sync and replays conflicts one commit at a time.
-
-One-time setup:
-
-```bash
-git config rerere.enabled true
-```
+Version control is [jj](https://jj-vcs.github.io/jj/), colocated with git (`jj git init --colocate`), so plain git
+and Diffity itself still see a normal repo. `origin` is this fork and `upstream` is `nilbuild/diffity`. Merge upstream,
+never rebase onto it: rebasing a published fork rewrites its history at every sync and replays conflicts one commit at
+a time.
 
 About weekly, and at each upstream tag:
 
 ```bash
-git fetch upstream && git switch main && git merge upstream/main
+jj git fetch --all-remotes && jj new main main@upstream -m "Merge upstream/main"
 ```
+
+Fix any conflicts (`jj resolve`), then move `main` to the merge and push it:
+
+```bash
+jj bookmark set main -r @ && jj git push --bookmark main
+```
+
+jj keeps conflicts in commits and remembers resolutions, so git's `rerere` isn't needed.
 
 Then run the checks below before pushing. A conflict in a file that is **not** in the seam ledger means fork code has
 leaked into upstream code: move it behind a seam rather than resolving it in place.

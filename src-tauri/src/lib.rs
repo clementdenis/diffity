@@ -3,11 +3,14 @@
 #![cfg(feature = "app")]
 
 pub mod agents;
+pub mod annotations;
+pub mod classify;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod cli_install;
 mod commands;
 pub mod core;
 mod env_fix;
+pub mod fork;
 pub mod github;
 mod open_link;
 mod state;
@@ -448,6 +451,12 @@ pub fn run() {
             commands::github::github_review_candidates,
             commands::github::github_reply,
             commands::github::github_set_resolved,
+            // Fork commands (FORK.md).
+            commands::classify::get_file_classes,
+            commands::annotations::get_annotations,
+            commands::annotations::clear_annotations,
+            commands::annotations::get_view_state,
+            commands::annotations::clear_view_scope,
         ])
         .build(tauri::generate_context!())
         .expect("error while building diffity")

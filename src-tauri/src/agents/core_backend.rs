@@ -26,6 +26,10 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'sta
 }
 
 impl ReviewBackend for CoreBackend {
+    fn fork_store(&self) -> Option<Arc<Store>> {
+        Some(self.store.clone())
+    }
+
     fn save_guide(&self, guide: Guide) -> BoxFut<'_, ()> {
         let store = self.store.clone();
         Box::pin(blocking(move || store.save_guide(&guide)))

@@ -24,6 +24,12 @@ export interface ToolLabel {
 const DIFFITY_TOOLS: Record<string, { verb: string; category: ToolCategory }> = {
   get_diff: { verb: 'Read the diff', category: 'read' },
   list_threads: { verb: 'Checked comments', category: 'comment' },
+  get_file_classes: { verb: 'Checked file types', category: 'read' },
+  open_view: { verb: 'Narrowed the view', category: 'other' },
+  focus: { verb: 'Pointed at a line', category: 'other' },
+  annotate: { verb: 'Placed markers', category: 'other' },
+  clear_annotations: { verb: 'Cleared markers', category: 'other' },
+  list_annotations: { verb: 'Checked markers', category: 'read' },
   add_comment: { verb: 'Added a comment', category: 'comment' },
   add_general_comment: { verb: 'Added a general comment', category: 'comment' },
   reply: { verb: 'Replied to a comment', category: 'comment' },

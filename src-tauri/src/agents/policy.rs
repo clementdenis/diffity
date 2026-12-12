@@ -7,7 +7,18 @@ use crate::agents::types::{AgentAction, AgentMode};
 /// registers in the user's own agent config, and agents load that too, so two servers would share one name.
 pub const MCP_SERVER: &str = "diffity_app";
 
-pub const READ_TOOLS: &[&str] = &["get_diff", "list_threads"];
+/// Fork: the view tools (`open_view` …) change only what the reviewer sees, never the code or the review, so Ask runs
+/// get them too.
+pub const READ_TOOLS: &[&str] = &[
+    "get_diff",
+    "list_threads",
+    "get_file_classes",
+    "open_view",
+    "focus",
+    "annotate",
+    "clear_annotations",
+    "list_annotations",
+];
 pub const WRITE_TOOLS: &[&str] = &[
     "add_comment",
     "add_general_comment",
@@ -427,7 +438,7 @@ mod tests {
     fn ask_mode_exposes_only_read_tools() {
         assert_eq!(
             allowed_tools(AgentMode::Ask),
-            vec!["get_diff", "list_threads"]
+            vec!["get_diff", "list_threads", "get_file_classes", "open_view", "focus", "annotate", "clear_annotations", "list_annotations"]
         );
         assert!(!tool_allowed(AgentMode::Ask, "add_comment"));
         assert!(tool_allowed(AgentMode::Review, "add_comment"));

@@ -440,6 +440,9 @@ const terminalMock: TerminalStatus = {
   cli: { name: 'diffity', path: '/usr/local/bin/diffity', installed: false, broken: false },
 };
 
+const forkMarkers = new Map<string, unknown[]>();
+const forkViews = new Map<string, { scope: unknown; focus: unknown }>();
+
 const handlers: Record<string, (args: Args) => unknown> = {
   open_repo: (args) => ({
     path: args.path,
@@ -465,6 +468,22 @@ const handlers: Record<string, (args: Args) => unknown> = {
   get_file_patch: (args) => (largeFixture ? largeFixture.then((fixture) => fixture.patches?.[String(args.path)] ?? '') : ''),
   diff_fingerprint: (args) => (largeFixture ? largeFixture.then((fixture) => fixture.diff.fingerprint) : diffFor(String(args.ref)).fingerprint),
   get_binary_versions: (args) => ({ old: null, new: { size: 98, base64: args.withData ? PNG_1PX : null } }),
+  // Fork: a rough stand-in for the classifier (src-tauri/src/classify).
+  get_file_classes: (args) =>
+    (largeFixture ? largeFixture.then((fixture) => fixture.diff) : Promise.resolve(diffFor(String(args.ref)))).then((diff) =>
+      diff.files.map(({ path }) => {
+        const cls = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\./.test(path) ? 'test' : /\.(md|mdx|txt)$/.test(path) ? 'docs' : /lock|\.lock$/.test(path) ? 'lockfile' : /\.json$|\.ya?ml$|\.toml$/.test(path) ? 'config' : 'source';
+        return { path, class: cls, reason: 'mock', rule: 'mock' };
+      }),
+    ),
+  // Fork: markers and the agent's view state (src-tauri/src/annotations); `__diffityMock.agentView` sets them.
+  get_annotations: (args) => forkMarkers.get(String(args.sessionId)) ?? [],
+  clear_annotations: (args) => void forkMarkers.delete(String(args.sessionId)),
+  get_view_state: (args) => forkViews.get(String(args.sessionId)) ?? { scope: null, focus: null },
+  clear_view_scope: (args) => {
+    const view = forkViews.get(String(args.sessionId));
+    forkViews.set(String(args.sessionId), { scope: null, focus: view?.focus ?? null });
+  },
   get_file_versions: (args) => FIXTURE_VERSIONS[String(args.path)] ?? { oldContents: null, newContents: null },
   list_commits: (args) => {
     const search = typeof args.search === 'string' ? args.search.toLowerCase() : '';
@@ -824,6 +843,17 @@ export function installMockApi() {
     bumpFingerprint: () => {
       fingerprintBump++;
       void emit('repo-changed', { repoPath: REPO_PATH });
+    },
+    agentView: (view: { markers?: unknown[]; scope?: unknown; focus?: unknown }, ref = 'work') => {
+      const sessionId = sessionFor(REPO_PATH, ref).id;
+      if (view.markers) {
+        forkMarkers.set(sessionId, view.markers);
+      }
+      if ('scope' in view || 'focus' in view) {
+        const current = forkViews.get(sessionId);
+        forkViews.set(sessionId, { scope: 'scope' in view ? view.scope : current?.scope ?? null, focus: 'focus' in view ? view.focus : current?.focus ?? null });
+      }
+      void emit('threads-changed', { sessionId });
     },
     addAgentComment: () => {
       const sessionId = sessionFor(REPO_PATH, 'work').id;

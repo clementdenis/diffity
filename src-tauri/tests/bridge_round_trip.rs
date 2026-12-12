@@ -140,7 +140,12 @@ async fn mcp_tool_call_reaches_bridge_and_creates_thread() {
     let (_child, mut client) = start_client(&socket, &token).await;
 
     let list = client.request("tools/list", json!({})).await;
-    assert_eq!(tool_names(&list).len(), 8, "{list}");
+    assert_eq!(tool_names(&list).len(), 14, "{list}");
+
+    // Fork: the classifier answers through the bridge too.
+    let classes = client.request("tools/call", json!({ "name": "get_file_classes", "arguments": {} })).await;
+    let text = classes["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("File classes for `work`"), "{classes}");
 
     let diff = client
         .request("tools/call", json!({ "name": "get_diff", "arguments": {} }))
@@ -194,7 +199,46 @@ async fn mcp_tool_call_reaches_bridge_and_creates_thread() {
     });
     let (_ask_child, mut ask) = start_client(&socket, &ask_token).await;
     let list = ask.request("tools/list", json!({})).await;
-    assert_eq!(tool_names(&list), ["get_diff", "list_threads"]);
+    assert_eq!(
+        tool_names(&list),
+        ["get_diff", "list_threads", "get_file_classes", "open_view", "focus", "annotate", "clear_annotations", "list_annotations"]
+    );
+
+    // Fork: an Ask run drives the view. Each call reaches the store and tells the app to refresh the session.
+    notified.lock().unwrap().clear();
+    let call = |name: &str, arguments: Value| json!({ "name": name, "arguments": arguments });
+    let marked = ask
+        .request(
+            "tools/call",
+            call("annotate", json!({ "set": "walk", "markers": [
+                { "file": "a.txt", "line": 2, "kind": "why", "text": "Uppercased on purpose." },
+                { "file": "a.txt", "line": 4, "text": "New last line." }
+            ] })),
+        )
+        .await;
+    assert_eq!(marked["result"]["content"][0]["text"].as_str().unwrap(), "Added 2 markers in set `walk` (2 in all). The reviewer steps through them with n and p.");
+    let markers = diffity_desktop_lib::annotations::list_markers(&store, &session.id, None).unwrap();
+    assert_eq!(markers.iter().map(|m| (m.start_line, m.body.as_str())).collect::<Vec<_>>(), [(2, "Uppercased on purpose."), (4, "New last line.")]);
+
+    let past_end = ask.request("tools/call", call("annotate", json!({ "markers": [{ "file": "a.txt", "line": 9, "text": "x" }] }))).await;
+    assert_eq!(past_end["result"]["isError"], json!(true), "{past_end}");
+
+    let opened = ask
+        .request("tools/call", call("open_view", json!({ "hunks": [{ "file": "a.txt", "start": 2, "end": 2 }], "note": "the rename", "focus": { "file": "a.txt", "line": 2 } })))
+        .await;
+    assert_eq!(opened["result"]["content"][0]["text"].as_str().unwrap(), "The view of `work` now shows only 1 hunk. The reviewer sees a banner and can clear it.");
+    let view = diffity_desktop_lib::annotations::view_state(&store, &session.id).unwrap();
+    assert_eq!(view.scope.unwrap().note.as_deref(), Some("the rename"));
+    assert_eq!(view.focus.unwrap().line, 2);
+
+    let unknown = ask.request("tools/call", call("open_view", json!({ "classes": ["nonsense"] }))).await;
+    assert_eq!(unknown["result"]["isError"], json!(true), "{unknown}");
+
+    let listed = ask.request("tools/call", call("list_annotations", json!({}))).await;
+    assert_eq!(listed["result"]["content"][0]["text"].as_str().unwrap(), "Set `walk`:\n1. a.txt:2 [why] Uppercased on purpose.\n2. a.txt:4 [look] New last line.\n");
+    let cleared = ask.request("tools/call", call("clear_annotations", json!({}))).await;
+    assert_eq!(cleared["result"]["content"][0]["text"].as_str().unwrap(), "Removed 2 markers.");
+    assert_eq!(notified.lock().unwrap().len(), 3, "annotate, open_view and clear refresh the view; failed calls and list don't");
     let denied = ask
         .request(
             "tools/call",

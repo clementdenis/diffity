@@ -10,7 +10,7 @@ fn schema(value: Value) -> Arc<JsonObject> {
     }
 }
 
-fn tool(name: &'static str, description: &'static str, input: Value, read_only: bool) -> Tool {
+pub(crate) fn tool(name: &'static str, description: &'static str, input: Value, read_only: bool) -> Tool {
     Tool::new(name, description, schema(input))
         .annotate(ToolAnnotations::new().read_only(read_only))
 }
@@ -195,6 +195,9 @@ pub fn all() -> Vec<Tool> {
             false,
         ),
     ]
+    .into_iter()
+    .chain(crate::fork_tools::all())
+    .collect()
 }
 
 /// The tools for an agent the user runs in a terminal: every tool, each taking the repository and view it
@@ -253,7 +256,13 @@ mod tests {
                 "reply",
                 "resolve",
                 "dismiss",
-                "set_guide"
+                "set_guide",
+                "get_file_classes",
+                "open_view",
+                "focus",
+                "annotate",
+                "clear_annotations",
+                "list_annotations"
             ]
         );
     }

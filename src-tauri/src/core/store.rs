@@ -475,6 +475,7 @@ impl Store {
         // Off while migrating: rebuilding a table (v4) must not cascade-delete the rows that reference it.
         conn.pragma_update(None, "foreign_keys", "OFF")?;
         Self::migrate(&conn)?;
+        crate::fork::store::migrate(&conn)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         Ok(Store {
             conn: Mutex::new(conn),
@@ -2022,7 +2023,7 @@ mod tests {
             .conn()
             .unwrap()
             .query_row(
-                "SELECT count(*) FROM sqlite_master WHERE type='table'",
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND substr(name, 1, 5) != 'fork_'",
                 [],
                 |r| r.get(0),
             )
